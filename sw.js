@@ -2,19 +2,24 @@
 const CACHE = 'marketing-lab-36fa8ff853';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+// cache: 'reload' skips the browser's HTTP cache, so a new version never stores an old copy of the page
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('marketing-lab-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // the course page: show the cached copy instantly, refresh the cache in the background
+  // the course page: online → always the latest version (saved for offline); offline or very slow → the saved copy
   if (req.mode === 'navigate' && url.origin === location.origin) {
     e.respondWith(caches.open(CACHE).then(async c => {
-      const hit = await c.match('./index.html');
-      const net = fetch(req).then(r => { if (r.ok) c.put('./index.html', r.clone()); return r; }).catch(() => hit);
-      return hit || net;
+      const fresh = fetch(new Request('./index.html', { cache: 'no-cache' })).then(r => { if (r.ok) c.put('./index.html', r.clone()); return r; });
+      const timeout = new Promise(res => setTimeout(res, 4000));
+      try {
+        const r = await Promise.race([fresh, timeout.then(() => c.match('./index.html'))]);
+        if (r) return r;
+        return await fresh;
+      } catch (err) { return (await c.match('./index.html')) || Response.error(); }
     }));
     return;
   }
