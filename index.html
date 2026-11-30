@@ -5530,18 +5530,78 @@ addGlobalTooltips();
 </script><!-- router:end --><!-- pwa:start --><style>
 .install-app{display:none;align-items:center;gap:8px;width:100%;margin:12px 0 0;border:2px solid #ffd36c;background:transparent;color:#ffd36c;border-radius:12px;padding:9px 12px;font:inherit;font-weight:900;cursor:pointer}
 .install-app.is-ready{display:flex}.install-app:hover{background:#ffd36c;color:#24215e}
+.install-card{position:fixed;right:22px;bottom:22px;z-index:95;width:min(380px,calc(100vw - 32px));background:#fff;color:#24215e;border:2px solid #24215e;border-radius:20px;box-shadow:0 6px 0 #24215e;padding:16px 16px 14px;font-size:15px;line-height:1.55;animation:install-in .4s cubic-bezier(.2,.8,.2,1) both}
+.install-card:before{content:"";position:absolute;left:0;right:0;top:0;height:8px;border-radius:18px 18px 0 0;background:var(--motif,linear-gradient(90deg,#ff3f86,#ffc531,#10a39a))}
+.install-card-top{display:flex;gap:12px;align-items:flex-start;margin-top:6px}
+.install-card-top img{width:46px;height:46px;border-radius:12px;flex:0 0 auto}
+.install-card strong{display:block;font-family:var(--display,inherit);font-size:17px;line-height:1.3;margin-bottom:2px}
+.install-card p{margin:0}
+.install-card .ios-steps{margin:10px 0 0;padding:9px 12px;border-radius:12px;background:#f6f4ff;font-weight:700}
+.install-card-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.install-card-actions button{border:2px solid #24215e;border-radius:12px;padding:7px 14px;font:inherit;font-weight:900;cursor:pointer}
+.install-yes{background:#ffc531;color:#24215e;box-shadow:0 3px 0 #24215e}
+.install-later{background:#fff;color:#24215e}
+.install-card-actions button:hover{transform:translateY(-1px)}
+.install-card.is-out{opacity:0;transform:translateY(12px);transition:.3s}
+@keyframes install-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media(max-width:600px){.install-card{left:16px;right:16px;bottom:16px;width:auto}}
+@media print{.install-card{display:none}}
 </style><script>
 (function(){
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const KEY = 'meta-marketing-lab-install';
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } };
+  const write = v => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign(read(), v))); } catch (e) {} };
+  if (standalone) write({ done: true });
+  // count visits once per browser session
+  try { if (!sessionStorage.getItem(KEY)) { sessionStorage.setItem(KEY, '1'); write({ visits: (read().visits || 0) + 1 }); } } catch (e) {}
+
   // "install as app" button in the sidebar, shown only when the browser offers installation
   let ev = null;
   const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'install-app';
   btn.innerHTML = '<span aria-hidden="true">⬇</span><span>App হিসেবে install করুন</span>';
   const foot = document.querySelector('.side-foot'); if (foot) foot.append(btn);
+  async function install() {
+    if (!ev) return false;
+    const e = ev; ev = null; btn.classList.remove('is-ready');
+    e.prompt(); let ok = false; try { ok = (await e.userChoice).outcome === 'accepted'; } catch (err) {}
+    write(ok ? { done: true } : { snoozeUntil: Date.now() + 7 * 864e5 });
+    return true;
+  }
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); ev = e; btn.classList.add('is-ready'); });
-  btn.addEventListener('click', async () => { if (!ev) return; ev.prompt(); try { await ev.userChoice; } catch (e) {} ev = null; btn.classList.remove('is-ready'); });
-  window.addEventListener('appinstalled', () => btn.classList.remove('is-ready'));
+  btn.addEventListener('click', install);
+  window.addEventListener('appinstalled', () => { btn.classList.remove('is-ready'); write({ done: true }); hideCard(); });
+
+  // ---------- gentle install card: only after some real reading ----------
+  let card = null;
+  function canShow() {
+    const st = read();
+    if (standalone || st.done || card || document.querySelector('.resume-toast')) return false;
+    if (st.snoozeUntil && Date.now() < st.snoozeUntil) return false;
+    return ios || !!ev;  // iPhone: show the manual steps; others: only when the browser can install
+  }
+  function hideCard() { if (!card) return; const c = card; card = null; c.classList.add('is-out'); setTimeout(() => c.remove(), 300); }
+  function showCard() {
+    if (!canShow()) return;
+    card = document.createElement('div'); card.className = 'install-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', 'Course app হিসেবে install করুন');
+    card.innerHTML = '<div class="install-card-top"><img src="icons/icon-192.png" alt=""><div><strong>Course-টি app হিসেবে রাখুন</strong><p>এক tap-এ খুলবে, internet ছাড়াও পড়তে পারবেন—যেখানে থেমেছিলেন সেখান থেকেই।</p></div></div>' +
+      (ios ? '<p class="ios-steps">Safari-র নিচের Share বোতাম (⬆) চাপুন → “Add to Home Screen” → Add</p>' : '') +
+      '<div class="install-card-actions"><button type="button" class="install-later">পরে</button>' +
+      (ios ? '<button type="button" class="install-yes" data-ok>বুঝেছি</button>' : '<button type="button" class="install-yes">Install করুন</button>') + '</div>';
+    card.querySelector('.install-later').addEventListener('click', () => { write({ snoozeUntil: Date.now() + 7 * 864e5 }); hideCard(); });
+    card.querySelector('.install-yes').addEventListener('click', async b => {
+      if (ios) { write({ snoozeUntil: Date.now() + 30 * 864e5 }); hideCard(); return; }
+      hideCard(); await install();
+    });
+    document.body.append(card);
+  }
+  window.courseInstallCard = showCard;  // for testing
+  // when: right after the reader submits a quiz, or on a later visit after ~45 s of reading
+  document.addEventListener('click', e => { if (e.target.closest('.quiz-submit')) setTimeout(showCard, 2500); });
+  if ((read().visits || 0) >= 2) setTimeout(showCard, 45000);
 })();
 </script><!-- pwa:end --></body></html>
