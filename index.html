@@ -848,6 +848,9 @@ html{scroll-padding-top:88px}
 .resume-toast.is-out{opacity:0;transform:translate(-50%,10px);transition:.3s}
 @keyframes resume-in{from{opacity:0;transform:translate(-50%,14px)}to{opacity:1;transform:translate(-50%,0)}}
 @media print{.resume-toast{display:none}}
+/* sidebar: the progress box's backdrop only reaches upward once it is stuck, so it never hides the logo */
+.side-progress:before{top:0}
+.side-progress.is-stuck:before{top:-40px}
 </style>
 <meta content="বাংলায় ৫১টি lesson-এর পূর্ণাঙ্গ Marketing ও Meta Ads course: strategy, business finance, ROI, analytics, campaign, creative, CRO, Bangladesh COD, Andromeda ও automation।" name="description"/><meta content="#171d36" name="theme-color"/><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#24215e"><link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Marketing Lab"></head>
 <body id="top">
