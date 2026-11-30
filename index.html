@@ -5484,9 +5484,24 @@ addGlobalTooltips();
   else { apply({ view: 'home', id: 'home' }); window.scrollTo({ top: 0, behavior: 'instant' }); }
 
   // sticky lesson tabs: compact once they stick to the top
-  function stick() { document.querySelectorAll('.lesson-tabs').forEach(b => { const bar = b.querySelector('.tab-bar'); if (!bar) return; const r = b.getBoundingClientRect(); bar.classList.toggle('is-stuck', r.top < 0 && r.bottom > 90); }); }
+  // The compact bar is shorter than the normal (often two-row) bar. Without care that height change moves the
+  // page, the browser's scroll anchoring nudges the scroll position, the bar un-sticks, grows again… and shakes.
+  // So: keep the bar's space in the page constant (bottom margin = height it lost) and use a small dead zone.
+  function setStuck(bar, on) {
+    if (on) { const h = bar.offsetHeight; bar.classList.add('is-stuck'); bar.style.marginBottom = Math.max(0, h - bar.offsetHeight) + 'px'; }
+    else { bar.classList.remove('is-stuck'); bar.style.marginBottom = ''; }
+  }
+  function stick() {
+    document.querySelectorAll('.lesson-tabs').forEach(b => {
+      const bar = b.querySelector('.tab-bar'); if (!bar || !b.offsetParent) return;
+      const r = b.getBoundingClientRect(), was = bar.classList.contains('is-stuck');
+      const on = r.bottom > 90 && (was ? r.top < 6 : r.top < 0);
+      if (on !== was) setStuck(bar, on);
+    });
+  }
   let raf = 0; window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; stick(); }); }, { passive: true });
-  window.addEventListener('resize', stick); stick();
+  window.addEventListener('resize', () => { document.querySelectorAll('.tab-bar.is-stuck').forEach(bar => setStuck(bar, false)); stick(); });
+  stick();
 })();
 
 (function(){

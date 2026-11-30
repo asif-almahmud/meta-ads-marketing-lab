@@ -1,5 +1,5 @@
 // Meta Ads Marketing Lab – offline cache (version changes whenever index.html changes)
-const CACHE = 'marketing-lab-f8b7974af7';
+const CACHE = 'marketing-lab-36fa8ff853';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
