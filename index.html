@@ -853,6 +853,20 @@ html{scroll-padding-top:88px}
 .side-progress.is-stuck:before{top:-40px}
 /* stuck tab bar: buttons share the full width (narrow screens keep scrolling) */
 .tab-bar.is-stuck .tab-btn{flex:1 0 auto;justify-content:center}
+/* stuck bar: a little side padding now that it spans the reading area */
+.tab-bar.is-stuck{padding-left:14px;padding-right:14px}
+/* tab carousel: arrows appear only on the side that has more tabs; tabs fade out under them */
+.tab-arrow{display:none;position:sticky;z-index:3;flex:0 0 56px;width:56px;align-self:stretch;align-items:center;border:0;padding:0;cursor:pointer;font:inherit;background:transparent}
+.tab-arrow span{display:grid;place-items:center;width:34px;height:40px;border-radius:12px;background:var(--ink);color:var(--yellow);font-size:24px;font-weight:900;line-height:1;padding-bottom:3px;box-shadow:0 3px 0 #0000002e;transition:background .15s,color .15s}
+.tab-arrow:hover span{background:var(--yellow);color:var(--ink)}
+.tab-arrow:focus-visible span{outline:3px solid #9a8cff;outline-offset:2px}
+.tab-arrow-left{left:0;margin-right:-64px;justify-content:flex-start;background:linear-gradient(90deg,var(--paper) 62%,transparent)}
+.tab-arrow-right{right:0;margin-left:-64px;justify-content:flex-end;background:linear-gradient(270deg,var(--paper) 62%,transparent)}
+.tab-bar.can-left .tab-arrow-left,.tab-bar.can-right .tab-arrow-right{display:flex}
+.tab-bar.is-scrollable{cursor:grab}
+.tab-bar.is-dragging{cursor:grabbing;scroll-snap-type:none;user-select:none}
+.tab-bar.is-dragging .tab-btn{pointer-events:none}
+@media print{.tab-arrow{display:none!important}}
 </style>
 <meta content="বাংলায় ৫১টি lesson-এর পূর্ণাঙ্গ Marketing ও Meta Ads course: strategy, business finance, ROI, analytics, campaign, creative, CRO, Bangladesh COD, Andromeda ও automation।" name="description"/><meta content="#171d36" name="theme-color"/><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#24215e"><link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Marketing Lab"></head>
 <body id="top">
@@ -5487,9 +5501,18 @@ addGlobalTooltips();
   // The compact bar is shorter than the normal (often two-row) bar. Without care that height change moves the
   // page, the browser's scroll anchoring nudges the scroll position, the bar un-sticks, grows again… and shakes.
   // So: keep the bar's space in the page constant (bottom margin = height it lost) and use a small dead zone.
+  // While stuck the bar also stretches from edge to edge of the reading area (not only the text column);
+  // below 1100px it stops before the floating "Lessons" button.
   function setStuck(bar, on) {
-    if (on) { const h = bar.offsetHeight; bar.classList.add('is-stuck'); bar.style.marginBottom = Math.max(0, h - bar.offsetHeight) + 'px'; }
-    else { bar.classList.remove('is-stuck'); bar.style.marginBottom = ''; }
+    if (on) {
+      const h = bar.offsetHeight; bar.classList.add('is-stuck');
+      const main = document.querySelector('main').getBoundingClientRect(), box = bar.parentElement.getBoundingClientRect();
+      const reserve = innerWidth <= 600 ? 122 : innerWidth <= 1100 ? 138 : 0;
+      bar.style.marginLeft = -(box.left - main.left) + 'px';
+      bar.style.marginRight = (reserve - (main.right - box.right)) + 'px';
+      bar.style.marginBottom = Math.max(0, h - bar.offsetHeight) + 'px';
+    } else { bar.classList.remove('is-stuck'); bar.style.marginLeft = bar.style.marginRight = bar.style.marginBottom = ''; }
+    bar.dispatchEvent(new Event('tabbar:resize'));
   }
   function stick() {
     document.querySelectorAll('.lesson-tabs').forEach(b => {
@@ -5546,6 +5569,50 @@ addGlobalTooltips();
   } else {
     restoring = false;
   }
+})();
+
+(function(){
+  // ---------- tab bar carousel: when the tabs do not fit, drag sideways with the mouse and use the ‹ › arrows ----------
+  document.querySelectorAll('.tab-bar').forEach(bar => {
+    if (bar.querySelector('.tab-arrow')) return;
+    const mk = (dir, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tab-arrow tab-arrow-' + dir; b.tabIndex = -1; b.setAttribute('aria-label', label); b.innerHTML = '<span aria-hidden="true">' + (dir === 'left' ? '‹' : '›') + '</span>'; return b; };
+    const left = mk('left', 'আগের tab-গুলো দেখুন'), right = mk('right', 'পরের tab-গুলো দেখুন');
+    bar.prepend(left); bar.append(right);
+    const update = () => {
+      const max = bar.scrollWidth - bar.clientWidth;
+      bar.classList.toggle('is-scrollable', max > 2);
+      bar.classList.toggle('can-left', bar.scrollLeft > 2);
+      bar.classList.toggle('can-right', bar.scrollLeft < max - 2);
+    };
+    const step = d => bar.scrollBy({ left: d * Math.max(160, bar.clientWidth * 0.7), behavior: 'smooth' });
+    left.addEventListener('click', () => step(-1)); right.addEventListener('click', () => step(1));
+    bar.addEventListener('scroll', update, { passive: true });
+    bar.addEventListener('tabbar:resize', () => requestAnimationFrame(update));
+    if (window.ResizeObserver) new ResizeObserver(update).observe(bar);
+    window.addEventListener('resize', update);
+    // when a tab gets selected, keep it in view
+    bar.addEventListener('click', e => { const t = e.target.closest('.tab-btn'); if (t) requestAnimationFrame(() => { t.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); setTimeout(update, 350); }); });
+
+    // mouse drag (touch screens already swipe natively)
+    let down = false, moved = false, x0 = 0, s0 = 0, dragEnd = -1e9;
+    // a drag is not a click: ignore any click that lands right after a drag ends
+    bar.addEventListener('click', ev => { if (performance.now() - dragEnd < 350 && !ev.target.closest('.tab-arrow')) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+    bar.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || !bar.classList.contains('is-scrollable') || e.target.closest('.tab-arrow')) return;
+      down = true; moved = false; x0 = e.clientX; s0 = bar.scrollLeft;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - x0;
+      if (!moved && Math.abs(dx) > 6) { moved = true; bar.classList.add('is-dragging'); }
+      if (moved) { bar.scrollLeft = s0 - dx; e.preventDefault(); }
+    });
+    window.addEventListener('pointerup', () => {
+      if (!down) return; down = false;
+      if (moved) { dragEnd = performance.now(); setTimeout(() => bar.classList.remove('is-dragging'), 0); }
+    });
+    update();
+  });
 })();
 </script><!-- router:end --><!-- pwa:start --><style>
 .install-app{display:none;align-items:center;gap:8px;width:100%;margin:12px 0 0;border:2px solid #ffd36c;background:transparent;color:#ffd36c;border-radius:12px;padding:9px 12px;font:inherit;font-weight:900;cursor:pointer}

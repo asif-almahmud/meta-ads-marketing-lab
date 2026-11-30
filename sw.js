@@ -1,5 +1,5 @@
 // Meta Ads Marketing Lab – offline cache (version changes whenever index.html changes)
-const CACHE = 'marketing-lab-36fa8ff853';
+const CACHE = 'marketing-lab-8b51b390b9';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-512-maskable.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 // cache: 'reload' skips the browser's HTTP cache, so a new version never stores an old copy of the page
